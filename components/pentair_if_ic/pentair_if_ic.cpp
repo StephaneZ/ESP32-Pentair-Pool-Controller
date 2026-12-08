@@ -7,6 +7,9 @@ namespace pentair_if_ic {
 
 static const char *TAG = "pentair_if_ic";
 
+// ESPHome >= 2026.11: format_hex_pretty() removed; use a stack buffer (3 chars/byte, truncates safely)
+static constexpr size_t PENTAIR_HEX_LOG_BUF = format_hex_pretty_size(128);
+
 void PentairIfIcComponent::setup() {
   ESP_LOGCONFIG(TAG, "Setting up Pentair IntelliFlo + IntelliChlor...");
   
@@ -127,8 +130,9 @@ void PentairIfIcComponent::loop() {
             this->flow_control_pin_->digital_write(true);
           }
           
-          std::string pretty_cmd = format_hex_pretty(data);
-          ESP_LOGI(TAG, "IC Sent: %s", pretty_cmd.c_str());
+          char pretty_cmd[PENTAIR_HEX_LOG_BUF];
+          format_hex_pretty_to(pretty_cmd, data, '.');
+          ESP_LOGI(TAG, "IC Sent: %s", pretty_cmd);
           this->write_array(data);
           this->flush();
           
@@ -145,8 +149,9 @@ void PentairIfIcComponent::loop() {
         this->flush();
         this->write_array(&data[0], data.size());
         
-        std::string pretty_cmd = format_hex_pretty(data);
-        ESP_LOGI(TAG, "IF Sent: %s", pretty_cmd.c_str());
+        char pretty_cmd[PENTAIR_HEX_LOG_BUF];
+        format_hex_pretty_to(pretty_cmd, data, '.');
+        ESP_LOGI(TAG, "IF Sent: %s", pretty_cmd);
         
         this->last_received_byte_millis_ = millis();
         this->last_tx_millis_ = millis();
@@ -302,8 +307,9 @@ bool PentairIfIcComponent::parse_ic_packet_() {
         // Complete IntelliChlor packet received
         this->ic_last_recv_timestamp_ = millis();
         
-        std::string pretty_cmd = format_hex_pretty(this->rx_buffer_);
-        ESP_LOGI(TAG, "IC Package received: %s", pretty_cmd.c_str());
+        char pretty_cmd[PENTAIR_HEX_LOG_BUF];
+        format_hex_pretty_to(pretty_cmd, this->rx_buffer_, '.');
+        ESP_LOGI(TAG, "IC Package received: %s", pretty_cmd);
         
         uint8_t *buffer = &this->rx_buffer_[0];
         int pos = len - 1;
@@ -375,8 +381,9 @@ bool PentairIfIcComponent::parse_ic_packet_() {
   
   // Check for buffer overflow
   if (len >= 64) {
-    ESP_LOGW(TAG, "IC Clearing Buffer after error. Buffer size: %d, Contents: %s", 
-             len, format_hex_pretty(this->rx_buffer_).c_str());
+    char pretty_buf[PENTAIR_HEX_LOG_BUF];
+    format_hex_pretty_to(pretty_buf, this->rx_buffer_, '.');
+    ESP_LOGW(TAG, "IC Clearing Buffer after error. Buffer size: %d, Contents: %s", len, pretty_buf);
     return true;  // Complete (error)
   }
   
@@ -422,8 +429,9 @@ bool PentairIfIcComponent::validate_if_received_message_() {
   rx_buffer_.erase(rx_buffer_.begin());
   rx_buffer_.erase(rx_buffer_.begin());
   
-  std::string pretty_cmd = format_hex_pretty(rx_buffer_);
-  ESP_LOGI(TAG, "IF Package received: %s", pretty_cmd.c_str());
+  char pretty_cmd[PENTAIR_HEX_LOG_BUF];
+  format_hex_pretty_to(pretty_cmd, rx_buffer_, '.');
+  ESP_LOGI(TAG, "IF Package received: %s", pretty_cmd);
   
   parse_if_packet_(rx_buffer_);
   
